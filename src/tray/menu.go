@@ -8,19 +8,24 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pedro-git-projects/spotty-tray/src/config"
 	"github.com/pedro-git-projects/spotty-tray/src/spotify"
 )
 
-// Menu handles the right-click menu via dmenu/rofi.
 type Menu struct {
 	spotify *spotify.Controller
+	colors  config.DmenuColors
+	font    string
 }
 
-func NewMenu(ctrl *spotify.Controller) *Menu {
-	return &Menu{spotify: ctrl}
+func NewMenu(ctrl *spotify.Controller, colors config.DmenuColors, font string) *Menu {
+	return &Menu{
+		spotify: ctrl,
+		colors:  colors,
+		font:    font,
+	}
 }
 
-// Show displays the menu and handles the user's selection.
 func (m *Menu) Show() {
 	running, status, track := m.spotify.Status()
 	visible := m.spotify.WindowVisible()
@@ -74,7 +79,19 @@ func (m *Menu) showMenu(items []string, prompt string) (string, error) {
 	var cmd *exec.Cmd
 
 	if _, err := exec.LookPath("dmenu"); err == nil {
-		cmd = exec.Command("dmenu", "-i", "-l", fmt.Sprintf("%d", len(items)), "-p", prompt)
+		args := []string{
+			"-i",
+			"-l", fmt.Sprintf("%d", len(items)),
+			"-p", prompt,
+			"-nf", m.colors.NormalFG,
+			"-nb", m.colors.NormalBG,
+			"-sf", m.colors.SelectedFG,
+			"-sb", m.colors.SelectedBG,
+		}
+		if m.font != "" {
+			args = append(args, "-fn", m.font)
+		}
+		cmd = exec.Command("dmenu", args...)
 	} else if _, err := exec.LookPath("rofi"); err == nil {
 		cmd = exec.Command("rofi", "-dmenu", "-i", "-p", prompt)
 	} else {

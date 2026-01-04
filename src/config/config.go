@@ -5,14 +5,34 @@ import (
 	"os"
 )
 
+// DmenuColors holds the color scheme for dmenu.
+type DmenuColors struct {
+	NormalFG   string // -nf: normal foreground
+	NormalBG   string // -nb: normal background
+	SelectedFG string // -sf: selected foreground
+	SelectedBG string // -sb: selected background
+}
+
 type Config struct {
 	AutoLaunch bool
 	IconPath   string
+	Dmenu      DmenuColors
+	Font       string
+}
+
+func DefaultColors() DmenuColors {
+	return DmenuColors{
+		NormalFG:   "#ebdbb2",
+		NormalBG:   "#282828",
+		SelectedFG: "#1d2021",
+		SelectedBG: "#BB7548",
+	}
 }
 
 func Parse() *Config {
 	cfg := &Config{
 		AutoLaunch: true,
+		Dmenu:      DefaultColors(),
 	}
 
 	args := os.Args[1:]
@@ -25,6 +45,36 @@ func Parse() *Config {
 			if i+1 < len(args) {
 				i++
 				cfg.IconPath = args[i]
+			}
+
+		case "-fn", "--font":
+			if i+1 < len(args) {
+				i++
+				cfg.Font = args[i]
+			}
+
+		case "-nf", "--normal-fg":
+			if i+1 < len(args) {
+				i++
+				cfg.Dmenu.NormalFG = args[i]
+			}
+
+		case "-nb", "--normal-bg":
+			if i+1 < len(args) {
+				i++
+				cfg.Dmenu.NormalBG = args[i]
+			}
+
+		case "-sf", "--selected-fg":
+			if i+1 < len(args) {
+				i++
+				cfg.Dmenu.SelectedFG = args[i]
+			}
+
+		case "-sb", "--selected-bg":
+			if i+1 < len(args) {
+				i++
+				cfg.Dmenu.SelectedBG = args[i]
 			}
 
 		case "-h", "--help":
@@ -45,6 +95,16 @@ func printUsage() {
 	fmt.Println("  -n, --no-auto-launch  Don't launch Spotify automatically")
 	fmt.Println("  -i, --icon PATH       Use custom icon (PNG file)")
 	fmt.Println("  -h, --help            Show this help")
+	fmt.Println()
+	fmt.Println("Dmenu colors:")
+	fmt.Println("  -fn, --font FONT      Font (e.g., 'monospace:size=10')")
+	fmt.Println("  -nf, --normal-fg HEX  Normal foreground color")
+	fmt.Println("  -nb, --normal-bg HEX  Normal background color")
+	fmt.Println("  -sf, --selected-fg HEX Selected foreground color")
+	fmt.Println("  -sb, --selected-bg HEX Selected background color")
+	fmt.Println()
+	fmt.Println("Default colors (matching your dwm scheme):")
+	fmt.Println("  -nf #20201d -nb #fefbec -sf #20201d -sb #6684e1")
 	fmt.Println()
 	fmt.Println("Controls:")
 	fmt.Println("  Left click:    Toggle Spotify window (show/hide), launch if not running")

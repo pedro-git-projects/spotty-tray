@@ -20,37 +20,46 @@ import (
 func main() {
 	cfg := config.Parse()
 
+	// Connect to D-Bus
 	dbusConn, err := dbus.SessionBus()
 	if err != nil {
 		log.Fatalf("Failed to connect to D-Bus: %v", err)
 	}
 	defer dbusConn.Close()
 
+	// Create Spotify controller
 	ctrl := spotify.NewController(dbusConn)
 
+	// Auto-launch Spotify if configured and not running
 	if cfg.AutoLaunch && !ctrl.IsRunning() {
 		log.Println("Spotify not running, launching...")
 		ctrl.Launch()
 	}
 
-	icon, err := tray.New(ctrl, cfg.IconPath)
+	// Create tray icon
+	icon, err := tray.New(ctrl, cfg)
 	if err != nil {
 		log.Fatalf("Failed to create tray icon: %v", err)
 	}
 	defer icon.Close()
 
+	// Dock with system tray
 	if err := icon.Dock(); err != nil {
 		log.Fatalf("Failed to dock with system tray: %v", err)
 	}
 
+	// Set up D-Bus signal monitoring
 	setupDBusSignals(dbusConn, ctrl)
 
+	// Start periodic update
 	go periodicUpdate(ctrl)
 
+	// Handle shutdown signals
 	go handleShutdown(icon)
 
 	printStartupMessage()
 
+	// Run the X11 event loop
 	icon.Run()
 }
 
@@ -106,3 +115,4 @@ func printStartupMessage() {
 	log.Println("NOTE: Do NOT run snixembed with this - it will cause duplicate icons.")
 	log.Println("      This program replaces Spotify's native tray icon.")
 }
+
