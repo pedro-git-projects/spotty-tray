@@ -7,6 +7,7 @@ import (
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
+	"github.com/pedro-git-projects/spotty-tray/src/config"
 	"github.com/pedro-git-projects/spotty-tray/src/spotify"
 	"github.com/pedro-git-projects/spotty-tray/src/xembed"
 )
@@ -29,7 +30,7 @@ type Icon struct {
 	iconHeight int
 }
 
-func New(ctrl *spotify.Controller, customIconPath string) (*Icon, error) {
+func New(ctrl *spotify.Controller, cfg *config.Config) (*Icon, error) {
 	conn, err := xgb.NewConn()
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to X server: %w", err)
@@ -49,7 +50,7 @@ func New(ctrl *spotify.Controller, customIconPath string) (*Icon, error) {
 		screen:  screen,
 		atoms:   atoms,
 		spotify: ctrl,
-		menu:    NewMenu(ctrl),
+		menu:    NewMenu(ctrl, cfg.Dmenu, cfg.Font),
 		width:   22,
 		height:  22,
 	}
@@ -59,7 +60,7 @@ func New(ctrl *spotify.Controller, customIconPath string) (*Icon, error) {
 		return nil, err
 	}
 
-	icon.loadIcon(customIconPath)
+	icon.loadIcon(cfg.IconPath)
 
 	return icon, nil
 }
