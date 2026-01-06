@@ -135,7 +135,6 @@ func (i *Icon) Dock() error {
 	return xembed.RequestDock(i.conn, owner, i.window, i.atoms.TrayOpcode)
 }
 
-// Draw renders the icon.
 func (i *Icon) Draw() {
 	xproto.ClearArea(i.conn, false, i.window, 0, 0, i.width, i.height)
 
@@ -220,7 +219,63 @@ func (i *Icon) Run() {
 	}
 }
 
-// Close closes the X connection.
 func (i *Icon) Close() {
 	i.conn.Close()
 }
+
+// HandleCommand processes a command string from IPC and returns a response.
+func (i *Icon) HandleCommand(cmd string) string {
+	switch cmd {
+	case "toggle", "playpause":
+		i.spotify.PlayPause()
+		i.spotify.Update()
+		return "ok"
+	case "play":
+		if _, status, _ := i.spotify.Status(); status != "Playing" {
+			i.spotify.PlayPause()
+		}
+		i.spotify.Update()
+		return "ok"
+	case "pause":
+		if _, status, _ := i.spotify.Status(); status == "Playing" {
+			i.spotify.PlayPause()
+		}
+		i.spotify.Update()
+		return "ok"
+	case "next":
+		i.spotify.Next()
+		i.spotify.Update()
+		return "ok"
+	case "prev", "previous":
+		i.spotify.Previous()
+		i.spotify.Update()
+		return "ok"
+	case "show":
+		i.spotify.Raise()
+		return "ok"
+	case "hide":
+		i.spotify.ToggleWindow()
+		return "ok"
+	case "togglewindow":
+		i.spotify.ToggleWindow()
+		return "ok"
+	case "quit", "stop":
+		i.spotify.Quit()
+		return "ok"
+	case "menu":
+		i.menu.Show()
+		return "ok"
+	case "status":
+		running, status, track := i.spotify.Status()
+		if !running {
+			return "stopped"
+		}
+		return fmt.Sprintf("%s: %s", status, track)
+	case "launch":
+		i.spotify.Launch()
+		return "ok"
+	default:
+		return "unknown command"
+	}
+}
+
