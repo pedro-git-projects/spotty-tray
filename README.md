@@ -49,6 +49,31 @@ spotty-tray &
 
 All `--cmd` and `--menu` invocations connect to the running tray instance. This ensures window state (show/hide) is preserved correctly.
 
+## Project Structure
+
+```
+spotty-tray/
+├── go.mod
+├── go.sum
+├── Makefile
+├── README.md
+└── src/
+    ├── main.go              # Entry point, CLI handling
+    ├── config/
+    │   └── config.go        # CLI flags and configuration
+    ├── ipc/
+    │   └── ipc.go           # Unix socket IPC (server + client)
+    ├── spotify/
+    │   ├── controller.go    # MPRIS D-Bus playback control
+    │   └── window.go        # X11 window management
+    ├── tray/
+    │   ├── tray.go          # XEmbed tray icon + event handling
+    │   ├── icon.go          # Icon loading and fallback
+    │   └── menu.go          # dmenu/rofi menu
+    └── xembed/
+        └── xembed.go        # XEmbed protocol helpers
+```
+
 ## Usage
 
 ### Tray Mode (default)
@@ -99,31 +124,17 @@ spotty-tray -fn "Noto Sans Mono:size=12"
 
 ---
 
-## DWM Integration Guide
+## DWM Integration
 
-### Step 1: Install spotty-tray
-
-```bash
-sudo pacman -S go wmctrl xdotool dmenu
-git clone https://github.com/pedro-git-projects/spotty-tray
-cd spotty-tray
-make install
-```
-
-### Step 2: Add to ~/.xinitrc
-
-Add this **before** `exec dwm`:
+### 1. Add to ~/.xinitrc
 
 ```bash
-# Start Spotify tray controller
+# Before exec dwm
 spotty-tray &
-
 exec dwm
 ```
 
-### Step 3: Configure dwm keybindings
-
-Edit your `config.h`:
+### 2. Configure keybindings in config.h
 
 ```c
 /* Spotty-tray commands */
@@ -133,38 +144,27 @@ static const char *spotifynext[]   = { "spotty-tray", "--cmd", "next", NULL };
 static const char *spotifyprev[]   = { "spotty-tray", "--cmd", "prev", NULL };
 static const char *spotifywindow[] = { "spotty-tray", "--cmd", "togglewindow", NULL };
 
-/* In the keys[] array */
-static Key keys[] = {
-    /* ... your existing keys ... */
-    
-    /* Spotify controls */
-    { MODKEY,           XK_m,      spawn, {.v = spotifymenu } },
-    { MODKEY,           XK_space,  spawn, {.v = spotifytoggle } },
-    { MODKEY,           XK_Right,  spawn, {.v = spotifynext } },
-    { MODKEY,           XK_Left,   spawn, {.v = spotifyprev } },
-    { MODKEY|ShiftMask, XK_s,      spawn, {.v = spotifywindow } },
-    
-    /* ... rest of keys ... */
-};
+/* In keys[] array */
+{ MODKEY,           XK_m,      spawn, {.v = spotifymenu } },
+{ MODKEY,           XK_Right,  spawn, {.v = spotifynext } },
+{ MODKEY,           XK_Left,   spawn, {.v = spotifyprev } },
+{ MODKEY|ShiftMask, XK_p,      spawn, {.v = spotifytoggle } },
+{ MODKEY|ShiftMask, XK_s,      spawn, {.v = spotifywindow } },
 ```
 
-### Step 4: Optional — Media Keys
-
-If you have media keys (XF86Audio*):
+### 3. Optional: Media keys
 
 ```c
 #include <X11/XF86keysym.h>
 
-/* In keys[] array */
 { 0, XF86XK_AudioPlay, spawn, {.v = spotifytoggle } },
 { 0, XF86XK_AudioNext, spawn, {.v = spotifynext } },
 { 0, XF86XK_AudioPrev, spawn, {.v = spotifyprev } },
 ```
 
-### Step 5: Match dmenu colors to your theme
+### 4. Match your dmenu colors
 
-If your dwm uses gruvbox colors like:
-
+If your dwm uses:
 ```c
 static const char col_gray1[] = "#282828";
 static const char col_gray3[] = "#ebdbb2";
@@ -172,34 +172,12 @@ static const char col_gray4[] = "#1d2021";
 static const char col_cyan[]  = "#BB7548";
 ```
 
-Start spotty-tray with matching colors:
-
+Start with:
 ```bash
-# In ~/.xinitrc
 spotty-tray -nf "#ebdbb2" -nb "#282828" -sf "#1d2021" -sb "#BB7548" &
 ```
 
-Or create a wrapper script `~/.local/bin/spotty-tray-themed`:
-
-```bash
-#!/bin/sh
-exec spotty-tray \
-    -nf "#ebdbb2" \
-    -nb "#282828" \
-    -sf "#1d2021" \
-    -sb "#BB7548" \
-    -fn "Noto Sans Mono:size=12" \
-    "$@"
-```
-
-### Step 6: Rebuild dwm
-
-```bash
-cd ~/.config/dwm  # or wherever your dwm source is
-sudo make clean install
-```
-
-Then restart dwm (Mod+Shift+Q to quit, or use `selfrestart` patch).
+**Important:** Do NOT run `snixembed` alongside `spotty-tray` — this will cause duplicate tray icons.
 
 ---
 
@@ -216,22 +194,31 @@ Then restart dwm (Mod+Shift+Q to quit, or use `selfrestart` patch).
 - `dmenu` or `rofi` — menu (optional but recommended)
 - Spotify (`spotify-launcher`, AUR, or flatpak)
 
----
+## Installation
 
-## Project Structure
+### Arch Linux
 
+```bash
+sudo pacman -S go wmctrl xdotool dmenu
+git clone https://github.com/pedro-git-projects/spotty-tray
+cd spotty-tray
+make install
 ```
-spotty-tray/
-├── cmd/spotify-tray/
-│   └── main.go           # Entry point
-├── internal/
-│   ├── config/           # CLI flags
-│   ├── ipc/              # Unix socket IPC
-│   ├── spotify/          # MPRIS D-Bus + window control
-│   ├── tray/             # XEmbed icon + dmenu
-│   └── xembed/           # XEmbed protocol
-├── Makefile
-└── README.md
+
+### Manual Build
+
+```bash
+go build -ldflags="-s -w" -o spotty-tray ./src
+sudo install -Dm755 spotty-tray /usr/local/bin/spotty-tray
+```
+
+### Using Make
+
+```bash
+make build       # Build the binary
+make release     # Build smaller release binary
+make install     # Build and install to /usr/local/bin
+make clean       # Clean build artifacts
 ```
 
 ---
@@ -272,3 +259,4 @@ MIT
 - [dwm systray patch](https://dwm.suckless.org/patches/systray/)
 - [spotify-launcher](https://github.com/kpcyrd/spotify-launcher)
 - [MPRIS2 Specification](https://specifications.freedesktop.org/mpris-spec/latest/)
+- [XEmbed Specification](https://specifications.freedesktop.org/xembed-spec/)
