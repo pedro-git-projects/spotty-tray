@@ -2,193 +2,266 @@
 
 A lightweight system tray controller for Spotify on Linux, written in pure Go.
 
-Uses the **XEmbed** protocol directly, works natively with dwm's systray patch, trayer, stalonetray, and other classic X11 system trays.
+Uses the **XEmbed** protocol directly — works natively with dwm's systray patch, trayer, stalonetray, and other classic X11 system trays.
 
 ## Features
 
+- **Single instance**: All commands talk to one running tray via Unix socket IPC
 - **Auto-launch**: Starts Spotify automatically if not running
-- **Left click**: Toggle window visibility (show/hide), or launch Spotify if not running
-- **Middle click**: Play/Pause
-- **Scroll up**: Next track
-- **Scroll down**: Previous track
-- **Right click**: Menu via dmenu/rofi with:
-  - Play/Pause toggle
-  - Previous/Next track
-  - Hide/Show Window
-  - Quit Spotify
-  - Quit Tray Only
+- **Keyboard control**: Full control via CLI commands (perfect for dwm keybindings)
+- **Mouse control**:
+  - Left click: Toggle window (show/hide)
+  - Middle click: Play/Pause
+  - Right click: dmenu/rofi menu
+  - Scroll: Next/Previous track
+
+## Quick Start
+
+```bash
+# Install (Arch Linux)
+sudo pacman -S go wmctrl xdotool dmenu
+git clone https://github.com/pedro-git-projects/spotty-tray
+cd spotty-tray
+make install
+
+# Run
+spotty-tray &
+```
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  spotty-tray (tray mode — single instance)                  │
+│  ├── Tray Icon (XEmbed)                                     │
+│  ├── Spotify Controller (D-Bus MPRIS)                       │
+│  ├── Window State (tracks hidden windows)                   │
+│  └── IPC Server: $XDG_RUNTIME_DIR/spotty-tray.sock          │
+└─────────────────────────────────────────────────────────────┘
+        ▲
+        │ Unix Socket
+        │
+┌───────┴───────┐    ┌───────────────┐    ┌───────────────┐
+│ --cmd next    │    │ --cmd toggle  │    │ --menu        │
+│ (dwm hotkey)  │    │ (dwm hotkey)  │    │ (dwm hotkey)  │
+└───────────────┘    └───────────────┘    └───────────────┘
+```
+
+All `--cmd` and `--menu` invocations connect to the running tray instance. This ensures window state (show/hide) is preserved correctly.
+
+## Usage
+
+### Tray Mode (default)
+
+```bash
+spotty-tray                    # Start tray, auto-launch Spotify
+spotty-tray -n                 # Start tray, don't auto-launch Spotify
+```
+
+### CLI Commands (for keybindings)
+
+These connect to the running tray via IPC:
+
+```bash
+spotty-tray --menu             # Show dmenu with all options
+spotty-tray --cmd toggle       # Play/Pause
+spotty-tray --cmd next         # Next track
+spotty-tray --cmd prev         # Previous track
+spotty-tray --cmd togglewindow # Show/Hide Spotify window
+spotty-tray --cmd status       # Print "Playing: Artist - Track"
+spotty-tray --cmd quit         # Quit Spotify
+```
+
+### Customization
+
+```bash
+# Custom icon
+spotty-tray -i /path/to/icon.png
+
+# Custom dmenu colors (gruvbox example)
+spotty-tray -nf "#ebdbb2" -nb "#282828" -sf "#1d2021" -sb "#BB7548"
+
+# Custom font
+spotty-tray -fn "Noto Sans Mono:size=12"
+```
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `-n, --no-auto-launch` | Don't start Spotify automatically | false |
+| `-i, --icon` | Custom icon path (PNG) | (auto-detect) |
+| `-m, --menu` | Show menu and exit | — |
+| `-c, --cmd` | Run command and exit | — |
+| `-nf` | dmenu normal foreground | `#20201d` |
+| `-nb` | dmenu normal background | `#fefbec` |
+| `-sf` | dmenu selected foreground | `#20201d` |
+| `-sb` | dmenu selected background | `#6684e1` |
+| `-fn` | dmenu font | (system default) |
+
+---
+
+## DWM Integration Guide
+
+### Step 1: Install spotty-tray
+
+```bash
+sudo pacman -S go wmctrl xdotool dmenu
+git clone https://github.com/pedro-git-projects/spotty-tray
+cd spotty-tray
+make install
+```
+
+### Step 2: Add to ~/.xinitrc
+
+Add this **before** `exec dwm`:
+
+```bash
+# Start Spotify tray controller
+spotty-tray &
+
+exec dwm
+```
+
+### Step 3: Configure dwm keybindings
+
+Edit your `config.h`:
+
+```c
+/* Spotty-tray commands */
+static const char *spotifymenu[]   = { "spotty-tray", "--menu", NULL };
+static const char *spotifytoggle[] = { "spotty-tray", "--cmd", "toggle", NULL };
+static const char *spotifynext[]   = { "spotty-tray", "--cmd", "next", NULL };
+static const char *spotifyprev[]   = { "spotty-tray", "--cmd", "prev", NULL };
+static const char *spotifywindow[] = { "spotty-tray", "--cmd", "togglewindow", NULL };
+
+/* In the keys[] array */
+static Key keys[] = {
+    /* ... your existing keys ... */
+    
+    /* Spotify controls */
+    { MODKEY,           XK_m,      spawn, {.v = spotifymenu } },
+    { MODKEY,           XK_space,  spawn, {.v = spotifytoggle } },
+    { MODKEY,           XK_Right,  spawn, {.v = spotifynext } },
+    { MODKEY,           XK_Left,   spawn, {.v = spotifyprev } },
+    { MODKEY|ShiftMask, XK_s,      spawn, {.v = spotifywindow } },
+    
+    /* ... rest of keys ... */
+};
+```
+
+### Step 4: Optional — Media Keys
+
+If you have media keys (XF86Audio*):
+
+```c
+#include <X11/XF86keysym.h>
+
+/* In keys[] array */
+{ 0, XF86XK_AudioPlay, spawn, {.v = spotifytoggle } },
+{ 0, XF86XK_AudioNext, spawn, {.v = spotifynext } },
+{ 0, XF86XK_AudioPrev, spawn, {.v = spotifyprev } },
+```
+
+### Step 5: Match dmenu colors to your theme
+
+If your dwm uses gruvbox colors like:
+
+```c
+static const char col_gray1[] = "#282828";
+static const char col_gray3[] = "#ebdbb2";
+static const char col_gray4[] = "#1d2021";
+static const char col_cyan[]  = "#BB7548";
+```
+
+Start spotty-tray with matching colors:
+
+```bash
+# In ~/.xinitrc
+spotty-tray -nf "#ebdbb2" -nb "#282828" -sf "#1d2021" -sb "#BB7548" &
+```
+
+Or create a wrapper script `~/.local/bin/spotty-tray-themed`:
+
+```bash
+#!/bin/sh
+exec spotty-tray \
+    -nf "#ebdbb2" \
+    -nb "#282828" \
+    -sf "#1d2021" \
+    -sb "#BB7548" \
+    -fn "Noto Sans Mono:size=12" \
+    "$@"
+```
+
+### Step 6: Rebuild dwm
+
+```bash
+cd ~/.config/dwm  # or wherever your dwm source is
+sudo make clean install
+```
+
+Then restart dwm (Mod+Shift+Q to quit, or use `selfrestart` patch).
+
+---
 
 ## Requirements
 
 ### Build
-
 - Go 1.21+
 
 ### Runtime
-
 - X11 (Xorg)
-- A system tray using XEmbed protocol:
-  - dwm with [systray patch](https://dwm.suckless.org/patches/systray/) ✅
-  - trayer ✅
-  - stalonetray ✅
-- `wmctrl` — for window detection and activation
-- `xdotool` — for window hide/show
-- Spotify (via `spotify-launcher` or other method)
+- System tray with XEmbed: dwm+systray, trayer, stalonetray
+- `wmctrl` — window detection
+- `xdotool` — window show/hide
+- `dmenu` or `rofi` — menu (optional but recommended)
+- Spotify (`spotify-launcher`, AUR, or flatpak)
 
-### Optional
+---
 
-- `dmenu` or `rofi` — for right-click menu
+## Project Structure
 
-## Installation
-
-### Arch Linux
-
-```bash
-# Required
-sudo pacman -S go wmctrl xdotool
-
-# Optional (recommended)
-sudo pacman -S dmenu
-
-# Build and install
-git clone https://github.com/pedro-git-projects/spotify-tray
-cd spotify-tray
-./install.sh
+```
+spotty-tray/
+├── cmd/spotify-tray/
+│   └── main.go           # Entry point
+├── internal/
+│   ├── config/           # CLI flags
+│   ├── ipc/              # Unix socket IPC
+│   ├── spotify/          # MPRIS D-Bus + window control
+│   ├── tray/             # XEmbed icon + dmenu
+│   └── xembed/           # XEmbed protocol
+├── Makefile
+└── README.md
 ```
 
-### Manual Build
-
-```bash
-# Build
-go build -ldflags="-s -w" -o spotify-tray ./cmd/spotify-tray
-
-# Install
-sudo install -Dm755 spotify-tray /usr/local/bin/spotify-tray
-```
-
-### Using Make
-
-```bash
-make build       # Build the binary
-make release     # Build smaller release binary
-make install     # Build and install to /usr/local/bin
-make test        # Run tests
-make lint        # Run linters
-make clean       # Clean build artifacts
-```
-
-## Usage
-
-```bash
-# Normal usage (auto-launches Spotify)
-spotty-tray
-
-# Without auto-launch
-spotty-tray --no-auto-launch
-spotty-tray -n
-
-# Custom icon
-spotty-tray --icon /path/to/icon.png
-spotty-tray -i ~/.local/share/icons/my-theme/22x22/apps/music.png
-
-# Custom dmenu colors (e.g. gruvbox-ish)
-spotty-tray -nf "#ebdbb2" -nb "#282828" -sf "#1d2021" -sb "#BB7548"
-
-# Custom font (dmenu only)
-spotty-tray -fn "Noto Sans Mono:size=12"
-
-# All options combined
-spotty-tray -n \
-  -i /path/to/icon.png \
-  -nf "#ebdbb2" -nb "#282828" -sf "#1d2021" -sb "#BB7548" \
-  -fn "Noto Sans Mono:size=12"
-
-# Help
-spotty-tray --help
-```
-
-### Dmenu Colors
-
-The default colors match a typical suckless/dwm scheme:
-
-| Option | Description | Default |
-|--------|-------------|---------|
-| `-nf, --normal-fg` | Normal foreground | `#20201d` |
-| `-nb, --normal-bg` | Normal background | `#fefbec` |
-| `-sf, --selected-fg` | Selected foreground | `#20201d` |
-| `-sb, --selected-bg` | Selected background | `#6684e1` |
-| `-fn, --font` | Font | (system default) |
-
-### Icon Loading
-
-The program searches for icons in this order:
-
-1. Custom path (if `--icon` specified)
-2. Your icon theme (gruvbox-dark, Adwaita, breeze-dark, Papirus-Dark, etc.)
-3. hicolor fallback theme
-4. Spotify's own icons
-5. Built-in fallback (music note icon)
-
-Icon names searched: `spotify`, `audio-x-generic`, `applications-multimedia`, `multimedia-audio-player`, `audio-headphones`, `music`
-
-### With dwm
-
-Add to your `~/.xinitrc` before `exec dwm`:
-
-```bash
-spotty-tray &
-exec dwm
-```
-
-**Important:** Do NOT run `snixembed` alongside `spotty-tray` — this will cause duplicate tray icons.
-
-## How It Works
-
-### Packages
-
-- **config**: Parses CLI flags and provides configuration
-- **spotify**: Controls Spotify via MPRIS2 D-Bus interface
-  - `controller.go`: Playback control (play/pause, next, previous, quit)
-  - `window.go`: Window management (show/hide/toggle)
-- **tray**: Implements the system tray icon
-  - `tray.go`: X11 window creation and event handling
-  - `icon.go`: Icon loading with theme support and fallback
-  - `menu.go`: Right-click menu via dmenu/rofi
-- **xembed**: Low-level XEmbed protocol implementation
-
-### Protocols Used
-
-1. **XEmbed**: The classic X11 system tray protocol
-2. **MPRIS2**: D-Bus interface for media player control
-3. **DBusMenu**: Would be used for native menus (we use dmenu/rofi instead)
+---
 
 ## Troubleshooting
 
-### "No system tray found"
-
-Make sure your system tray is running before spotify-tray. For dwm, ensure you have the systray patch applied.
-
-### Icon not appearing
-
-The program searches common icon theme paths. Use `--icon` to specify a custom PNG.
-
-### Right-click menu not working
-
-Install dmenu or rofi:
+### "Another instance is already running"
+Only one tray instance can run. Kill the old one:
 ```bash
-sudo pacman -S dmenu
+pkill spotty-tray
+spotty-tray &
 ```
 
-### Window toggle not working
+### "Tray not running, executing directly via D-Bus"
+Start the tray first, then use `--cmd`/`--menu`.
 
-Make sure `wmctrl` and `xdotool` are installed:
+### Duplicate tray icons
+Don't run `snixembed` — spotty-tray provides its own XEmbed icon.
+
+### Window toggle not working
 ```bash
 sudo pacman -S wmctrl xdotool
 ```
 
-### Duplicate tray icons
+### Menu not appearing
+```bash
+sudo pacman -S dmenu
+```
 
-Stop running `snixembed`. This program provides its own tray icon.
+---
 
 ## License
 
@@ -196,7 +269,6 @@ MIT
 
 ## See Also
 
+- [dwm systray patch](https://dwm.suckless.org/patches/systray/)
 - [spotify-launcher](https://github.com/kpcyrd/spotify-launcher)
-- [playerctl](https://github.com/altdesktop/playerctl)
 - [MPRIS2 Specification](https://specifications.freedesktop.org/mpris-spec/latest/)
-- [XEmbed Specification](https://specifications.freedesktop.org/xembed-spec/)
