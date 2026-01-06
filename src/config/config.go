@@ -18,6 +18,8 @@ type Config struct {
 	IconPath   string
 	Dmenu      DmenuColors
 	Font       string
+	MenuOnly   bool   // Just show menu and exit
+	Command    string // Direct command: play, pause, next, prev, toggle
 }
 
 func DefaultColors() DmenuColors {
@@ -77,6 +79,15 @@ func Parse() *Config {
 				cfg.Dmenu.SelectedBG = args[i]
 			}
 
+		case "-m", "--menu":
+			cfg.MenuOnly = true
+
+		case "-c", "--cmd":
+			if i+1 < len(args) {
+				i++
+				cfg.Command = args[i]
+			}
+
 		case "-h", "--help":
 			printUsage()
 			os.Exit(0)
@@ -94,6 +105,8 @@ func printUsage() {
 	fmt.Println("Options:")
 	fmt.Println("  -n, --no-auto-launch  Don't launch Spotify automatically")
 	fmt.Println("  -i, --icon PATH       Use custom icon (PNG file)")
+	fmt.Println("  -m, --menu            Show menu and exit (for keybindings)")
+	fmt.Println("  -c, --cmd COMMAND     Run command and exit (play|pause|toggle|next|prev|show|hide)")
 	fmt.Println("  -h, --help            Show this help")
 	fmt.Println()
 	fmt.Println("Dmenu colors:")
@@ -106,8 +119,8 @@ func printUsage() {
 	fmt.Println("Default colors (matching your dwm scheme):")
 	fmt.Println("  -nf #20201d -nb #fefbec -sf #20201d -sb #6684e1")
 	fmt.Println()
-	fmt.Println("Controls:")
-	fmt.Println("  Left click:    Toggle Spotify window (show/hide), launch if not running")
+	fmt.Println("Controls (tray mode):")
+	fmt.Println("  Left click:    Toggle Spotify window (show/hide)")
 	fmt.Println("  Middle click:  Play/Pause")
 	fmt.Println("  Right click:   Menu (dmenu/rofi)")
 	fmt.Println("  Scroll up:     Next track")
